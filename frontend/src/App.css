@@ -629,6 +629,11 @@
   color: var(--warning);
 }
 
+.entity-meta--completed {
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
 .entity-request {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -738,6 +743,12 @@
 .status--neutral {
   background: #f1f5f9;
   color: #475569;
+}
+
+.status--completed {
+  border: 1px solid #c7d2fe;
+  background: var(--brand-soft);
+  color: var(--accent-strong);
 }
 
 /* ----- Buttons ---------------------------------------------------------- */
@@ -965,6 +976,12 @@
   color: #92400e;
 }
 
+.tag--history {
+  border-color: #c7d2fe;
+  background: var(--brand-soft);
+  color: var(--accent-strong);
+}
+
 /* ----- Detail grid / panels --------------------------------------------- */
 
 .detail-grid {
@@ -1019,6 +1036,11 @@
 .panel-icon--accent {
   background: var(--warm-soft);
   color: var(--warning);
+}
+
+.panel-icon--history {
+  background: var(--brand-soft);
+  color: var(--accent-strong);
 }
 
 .application-panel {
@@ -1259,6 +1281,73 @@
   height: 16px;
   margin-top: 1px;
   accent-color: var(--accent);
+}
+
+.complete-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px dashed #c7d2fe;
+  border-radius: 12px;
+  background: var(--brand-soft);
+  color: var(--accent-strong);
+  cursor: pointer;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+
+.complete-toggle:hover:not(.complete-toggle--disabled) {
+  border-color: var(--accent);
+  background: #e0e7ff;
+}
+
+.complete-toggle input {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  accent-color: var(--accent);
+}
+
+.complete-toggle--checked {
+  border-style: solid;
+  border-color: var(--accent);
+}
+
+.complete-toggle--disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.complete-toggle-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.complete-toggle-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.complete-toggle-hint {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.complete-panel {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
 }
 
 .form-error {
@@ -1754,6 +1843,81 @@
   background: var(--surface-soft);
   color: var(--muted);
   font-size: 12.5px;
+}
+
+/* ----- Tutor completed-student history --------------------------------- */
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.history-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  text-align: left;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease;
+}
+
+.history-item:hover {
+  border-color: #c7d2fe;
+  background: var(--brand-soft);
+}
+
+.history-item > svg {
+  align-self: center;
+  flex: 0 0 auto;
+  color: #94a3b8;
+}
+
+.history-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.history-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.history-top strong {
+  color: var(--brand-deep);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.history-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.history-meta svg {
+  flex: 0 0 auto;
+  opacity: 0.78;
+}
+
+.student-group--completed .group-count {
+  background: #e0e7ff;
+  color: var(--accent-strong);
 }
 
 /* ----- Profile ---------------------------------------------------------- */
@@ -2934,6 +3098,11 @@
 .profile-metric-pill--muted {
   background: #f1f5f9;
   color: #475569;
+}
+
+.profile-metric-pill--completed {
+  background: #e0e7ff;
+  color: #4338ca;
 }
 
 /* ----- 3. 3-Step Workflow Guide ----------------------------------------- */

@@ -1,8 +1,10 @@
 import { ChevronRight, Clock, MapPin, MessageSquare, UserRound } from 'lucide-react'
 import StatusBadge from './StatusBadge'
-import { getInitials } from '../utils/helpers'
+import { getInitials, isStudentCompleted } from '../utils/helpers'
 
-export default function StudentCard({ student, onOpen }) {
+export default function StudentCard({ student, onOpen, tutorName = '' }) {
+  const completed = isStudentCompleted(student)
+
   return (
     <button
       type="button"
@@ -36,6 +38,12 @@ export default function StudentCard({ student, onOpen }) {
           <MapPin size={14} aria-hidden="true" />
           {student.alamat}
         </span>
+        {completed && tutorName && (
+          <span className="entity-meta entity-meta--completed">
+            <UserRound size={14} aria-hidden="true" />
+            Diajar oleh {tutorName}
+          </span>
+        )}
         {student.requestKhusus && (
           <span className="entity-meta entity-meta--request">
             <MessageSquare size={14} aria-hidden="true" />

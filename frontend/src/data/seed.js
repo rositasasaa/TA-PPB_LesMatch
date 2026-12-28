@@ -4,6 +4,9 @@
 // remains fully usable offline.
 // ---------------------------------------------------------------------------
 
+const daysAgo = (days) =>
+  new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
+
 export const SEED_STUDENTS = [
   {
     id: 1,
@@ -92,6 +95,22 @@ export const SEED_STUDENTS = [
     status: 'Sudah Terisi',
     preferensi_gender: 'Bebas',
     request_khusus: 'Tentor sabar dan komunikatif untuk anak SMP.',
+    nama_tentor: 'Kak Gilang',
+    tentor_id: 3,
+  },
+  {
+    id: 9,
+    nama: 'Aditya Pratama',
+    kelas: '8 SMP',
+    mapel: 'Matematika',
+    hari: 'Senin & Kamis (16.00)',
+    alamat: 'Tembalang, Semarang',
+    status: 'selesai',
+    preferensi_gender: 'Laki-laki',
+    request_khusus: '',
+    nama_tentor: 'Kak Dimas',
+    tentor_id: 1,
+    tanggal_selesai: daysAgo(14),
   },
 ]
 
@@ -134,9 +153,6 @@ export const SEED_TUTORS = [
   },
 ]
 
-const daysAgo = (days) =>
-  new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString()
-
 export const SEED_SUBMISSIONS = [
   {
     id: 'seed-1',
@@ -158,6 +174,20 @@ export const SEED_SUBMISSIONS = [
     catatan:
       'Pengajuan disetujui HRD. Jadwal belajar sudah dikonfirmasi dengan orang tua.',
     status: 'Disetujui HRD',
+    tentor_id: 3,
     created_at: daysAgo(5),
+  },
+  {
+    id: 'seed-3',
+    siswa_id: 9,
+    nama_siswa: 'Aditya Pratama',
+    mapel: 'Matematika',
+    nama_tentor: 'Kak Dimas',
+    catatan:
+      'Les selesai. Orang tua menyampaikan terima kasih atas pendampingan selama ini.',
+    status: 'selesai',
+    tentor_id: 1,
+    created_at: daysAgo(60),
+    completed_at: daysAgo(14),
   },
 ]

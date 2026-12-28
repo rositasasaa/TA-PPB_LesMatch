@@ -5,6 +5,7 @@ import tutorService from '../services/tutorService'
 import submissionService from '../services/submissionService'
 import {
   isStudentAvailable,
+  isStudentCompleted,
   isSubmissionApproved,
   isSubmissionPending,
   isSubmissionRejected,
@@ -110,12 +111,14 @@ export default function AppDataProvider({ children }) {
     load()
   }, [load])
 
-  const syncStudentStatus = useCallback(async (student, status) => {
+  const syncStudentStatus = useCallback(async (student, status, extra = {}) => {
     if (!student) return null
-    if (String(student.status || '') === status) return student
+    const hasExtra = Object.keys(extra).length > 0
+    if (String(student.status || '') === status && !hasExtra) return student
 
     const result = await studentService.updateStudent(student.id, {
       ...student,
+      ...extra,
       status,
     })
 
@@ -264,9 +267,16 @@ export default function AppDataProvider({ children }) {
 
   const approveSubmission = useCallback(
     async (submission) => {
+      const assignedTutor = tutors.find(
+        (item) =>
+          String(item.id) === String(submission.tentorId) ||
+          String(item.nama || '').trim().toLowerCase() ===
+            String(submission.namaTentor || '').trim().toLowerCase(),
+      )
       const result = await submissionService.updateSubmission(submission.id, {
         ...submission,
         status: 'Disetujui HRD',
+        tentorId: submission.tentorId ?? assignedTutor?.id ?? null,
       })
       const updated = result.data
 
@@ -283,7 +293,15 @@ export default function AppDataProvider({ children }) {
       const student = findStudentForSubmission(updated, students)
       if (student) {
         try {
-          await syncStudentStatus(student, 'Sudah Terisi')
+          await syncStudentStatus(student, 'Sudah Terisi', {
+            tentorId:
+              updated.tentorId ?? assignedTutor?.id ?? student.tentorId ?? null,
+            namaTentor:
+              updated.namaTentor ||
+              assignedTutor?.nama ||
+              student.namaTentor ||
+              '',
+          })
         } catch (syncError) {
           console.info(
             '[LesMatch] Status siswa belum tersinkron:',
@@ -294,7 +312,7 @@ export default function AppDataProvider({ children }) {
 
       return result
     },
-    [students, syncStudentStatus],
+    [students, syncStudentStatus, tutors],
   )
 
   const rejectSubmission = useCallback(
@@ -366,6 +384,138 @@ export default function AppDataProvider({ children }) {
     [students, submissions, syncStudentStatus],
   )
 
+  /**
+   * HRD "Tandai Selesai Les" action.
+   *
+   * Closes every active approved application for the student so the tutor's
+   * weekly slot is released immediately, then keeps the student + tutor link
+   * as completed history. Works against Supabase, Express, or local storage.
+   */
+  const completeStudentLes = useCallback(
+    async ({ studentId, student: studentArg, submission } = {}) => {
+      const student =
+        studentArg ||
+        students.find((item) => String(item.id) === String(studentId)) ||
+        (submission ? findStudentForSubmission(submission, students) : null)
+
+      const belongsToStudent = (candidate) => {
+        if (!candidate) return false
+        if (student) {
+          if (candidate.siswaId !== null && candidate.siswaId !== undefined) {
+            return String(candidate.siswaId) === String(student.id)
+          }
+          return (
+            String(candidate.namaSiswa || '').trim().toLowerCase() ===
+            String(student.nama || '').trim().toLowerCase()
+          )
+        }
+        return (
+          submission &&
+          String(candidate.id) === String(submission.id)
+        )
+      }
+
+      const approvedSubmissions = submissions.filter(
+        (item) => isSubmissionApproved(item) && belongsToStudent(item),
+      )
+      const targetSubmissions = approvedSubmissions.length
+        ? approvedSubmissions
+        : submission && isSubmissionApproved(submission)
+          ? [submission]
+          : []
+
+      const tutorName = String(
+        submission?.namaTentor ||
+          student?.namaTentor ||
+          targetSubmissions[0]?.namaTentor ||
+          '',
+      ).trim()
+      const tutor = tutors.find(
+        (item) =>
+          (student?.tentorId !== null &&
+            student?.tentorId !== undefined &&
+            String(item.id) === String(student.tentorId)) ||
+          (submission?.tentorId !== null &&
+            submission?.tentorId !== undefined &&
+            String(item.id) === String(submission.tentorId)) ||
+          (targetSubmissions[0]?.tentorId !== null &&
+            targetSubmissions[0]?.tentorId !== undefined &&
+            String(item.id) === String(targetSubmissions[0].tentorId)) ||
+          (tutorName &&
+            String(item.nama || '').trim().toLowerCase() ===
+              tutorName.toLowerCase()),
+      )
+      const tentorId =
+        tutor?.id ??
+        submission?.tentorId ??
+        targetSubmissions[0]?.tentorId ??
+        student?.tentorId ??
+        null
+      const tanggalSelesai = new Date().toISOString()
+
+      let updatedStudent = null
+      if (student) {
+        const result = await studentService.completeStudent(student.id, {
+          ...student,
+          status: 'selesai',
+          tentorId,
+          namaTentor: tutor?.nama || tutorName || student.namaTentor || '',
+          tanggalSelesai,
+        })
+        updatedStudent = result.data
+
+        setStudents((previous) =>
+          previous.map((item) =>
+            String(item.id) === String(student.id) ? result.data : item,
+          ),
+        )
+        setSources((previous) => ({
+          ...previous,
+          students: result.source,
+        }))
+      }
+
+      const updatedSubmissions = []
+      let submissionsSource = null
+
+      for (const item of targetSubmissions) {
+        const result = await submissionService.updateSubmission(item.id, {
+          ...item,
+          status: 'selesai',
+          tentorId: item.tentorId ?? tentorId,
+          completedAt: tanggalSelesai,
+        })
+        updatedSubmissions.push(result.data)
+        submissionsSource = result.source
+      }
+
+      if (updatedSubmissions.length > 0) {
+        setSubmissions((previous) =>
+          previous.map((item) => {
+            const updated = updatedSubmissions.find(
+              (candidate) => String(candidate.id) === String(item.id),
+            )
+            return updated || item
+          }),
+        )
+      }
+
+      if (submissionsSource) {
+        setSources((previous) => ({
+          ...previous,
+          submissions: submissionsSource,
+        }))
+      }
+
+      return {
+        student: updatedStudent || student,
+        submissions: updatedSubmissions,
+        tanggalSelesai,
+      }
+    },
+    [students, submissions, tutors],
+  )
+
   const source = useMemo(() => {
     const values = Object.values(sources)
     if (values.includes('supabase')) return 'supabase'
@@ -375,7 +525,8 @@ export default function AppDataProvider({ children }) {
 
   const stats = useMemo(() => {
     const available = students.filter(isStudentAvailable).length
-    const filled = Math.max(0, students.length - available)
+    const completed = students.filter(isStudentCompleted).length
+    const filled = Math.max(0, students.length - available - completed)
     const pending = submissions.filter(isSubmissionPending).length
     const approved = submissions.filter(isSubmissionApproved).length
     const rejected = submissions.filter(isSubmissionRejected).length
@@ -386,6 +537,7 @@ export default function AppDataProvider({ children }) {
       submissions: submissions.length,
       available,
       filled,
+      completed,
       pending,
       approved,
       rejected,
@@ -414,6 +566,7 @@ export default function AppDataProvider({ children }) {
       approveSubmission,
       rejectSubmission,
       deleteSubmission,
+      completeStudentLes,
     }),
     [
       students,
@@ -435,6 +588,7 @@ export default function AppDataProvider({ children }) {
       approveSubmission,
       rejectSubmission,
       deleteSubmission,
+      completeStudentLes,
     ],
   )
 

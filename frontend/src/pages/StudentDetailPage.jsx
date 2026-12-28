@@ -22,8 +22,11 @@ import { useAppData } from '../context/appDataContext'
 import {
   GENDER_OPTIONS,
   checkScheduleConflict,
+  formatDateOnly,
   getInitials,
+  getStudentTutorName,
   isStudentAvailable,
+  isStudentCompleted,
   isSubmissionApproved,
   isSubmissionPending,
   isSubmissionRejected,
@@ -31,6 +34,7 @@ import {
   tutorMatchesGender,
   tutorMatchesSubject,
 } from '../utils/helpers'
+import CompleteStudentToggle from '../components/CompleteStudentToggle'
 import EmptyState from '../components/EmptyState'
 import ConfirmDialog from '../components/ConfirmDialog'
 import ScheduleConflictDialog from '../components/ScheduleConflictDialog'
@@ -51,6 +55,7 @@ export default function StudentDetailPage({
     submitApplication,
     updateStudent,
     deleteStudent,
+    completeStudentLes,
   } = useAppData()
 
   const student = students.find(
@@ -83,6 +88,10 @@ export default function StudentDetailPage({
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+  const [showCompleteDialog, setShowCompleteDialog] = useState(false)
+  const [completing, setCompleting] = useState(false)
+  const [completeError, setCompleteError] = useState('')
+  const [completeSuccess, setCompleteSuccess] = useState('')
 
   const isSameStudent = (submission) => {
     if (!submission || !student) return false
@@ -131,6 +140,21 @@ export default function StudentDetailPage({
         String(first.nama).localeCompare(String(second.nama), 'id'),
     )
   }, [student, tutors])
+
+  const assignedSubmission = submissions.find(
+    (submission) =>
+      isSameStudent(submission) && isSubmissionApproved(submission),
+  )
+  const assignedTutorName = student
+    ? getStudentTutorName(student, tutors, submissions)
+    : ''
+  const isCompleted = student ? isStudentCompleted(student) : false
+  const canMarkComplete =
+    Boolean(student) &&
+    !isCompleted &&
+    Boolean(assignedTutorName) &&
+    (Boolean(assignedSubmission) ||
+      normalizeStudentStatus(student.status) === 'Sudah Terisi')
 
   const isAvailable = student ? isStudentAvailable(student) : false
 
@@ -222,6 +246,29 @@ export default function StudentDetailPage({
     }
   }
 
+  const handleCompleteStudent = async () => {
+    if (!student) return
+
+    try {
+      setCompleting(true)
+      setCompleteError('')
+      await completeStudentLes({
+        student,
+        submission: assignedSubmission,
+      })
+      setShowCompleteDialog(false)
+      setCompleteSuccess(
+        `Siswa ${student.nama} ditandai Selesai Les. Jadwal tentor telah dikosongkan.`,
+      )
+      window.setTimeout(() => setCompleteSuccess(''), 5000)
+    } catch (err) {
+      setShowCompleteDialog(false)
+      setCompleteError(err?.message || 'Gagal menandai siswa selesai les')
+    } finally {
+      setCompleting(false)
+    }
+  }
+
   const handleSubmit = async (event) => {
     event.preventDefault()
     setFormError('')
@@ -254,6 +301,7 @@ export default function StudentDetailPage({
         namaSiswa: student.nama,
         mapel: student.mapel,
         namaTentor: selectedTutor.nama,
+        tentorId: selectedTutor.id,
         catatan: note.trim(),
       })
       setNote('')
@@ -303,6 +351,22 @@ export default function StudentDetailPage({
     },
   ]
 
+  if (assignedTutorName) {
+    infoRows.push({
+      icon: UserRound,
+      label: isCompleted ? 'Tentor yang mengajar' : 'Tentor pengajar',
+      value: assignedTutorName,
+    })
+  }
+
+  if (isCompleted) {
+    infoRows.push({
+      icon: CheckCircle2,
+      label: 'Selesai les pada',
+      value: formatDateOnly(student.tanggalSelesai, 'Tanggal tidak tercatat'),
+    })
+  }
+
   return (
     <div className="page">
       <div className="detail-toolbar">
@@ -348,6 +412,24 @@ export default function StudentDetailPage({
           <CheckCircle2 size={18} aria-hidden="true" />
           <div>
             <strong>{editSuccess}</strong>
+          </div>
+        </div>
+      )}
+
+      {completeSuccess && (
+        <div className="notice notice--success" role="status">
+          <CheckCircle2 size={18} aria-hidden="true" />
+          <div>
+            <strong>{completeSuccess}</strong>
+          </div>
+        </div>
+      )}
+
+      {completeError && (
+        <div className="notice notice--danger" role="alert">
+          <AlertCircle size={18} aria-hidden="true" />
+          <div>
+            <strong>{completeError}</strong>
           </div>
         </div>
       )}
@@ -462,6 +544,7 @@ export default function StudentDetailPage({
                     <option value="Tersedia">Tersedia</option>
                     <option value="Sudah Terisi">Sudah Terisi</option>
                     <option value="Sedang Diajukan">Sedang Diajukan</option>
+                    <option value="Selesai Les">Selesai Les</option>
                   </select>
                 </label>
 
@@ -745,8 +828,35 @@ export default function StudentDetailPage({
               </form>
             </>
           )}
+
+          {canMarkComplete && (
+            <div className="complete-panel">
+              <CompleteStudentToggle
+                checked={showCompleteDialog}
+                busy={completing}
+                onChange={(checked) => {
+                  setCompleteError('')
+                  setShowCompleteDialog(checked)
+                }}
+                hint={`Tentor pengajar: ${assignedTutorName}. Jadwalnya akan otomatis dikosongkan.`}
+              />
+            </div>
+          )}
         </aside>
       </div>
+
+      <ConfirmDialog
+        open={showCompleteDialog}
+        title="Tandai selesai les?"
+        message="Tandai siswa ini sudah selesai les? Jadwal tentor akan otomatis dikosongkan dan siswa masuk ke riwayat tentor."
+        confirmLabel="Ya, tandai selesai"
+        tone="primary"
+        busy={completing}
+        onConfirm={handleCompleteStudent}
+        onCancel={() => {
+          if (!completing) setShowCompleteDialog(false)
+        }}
+      />
 
       <ConfirmDialog
         open={showDeleteDialog}

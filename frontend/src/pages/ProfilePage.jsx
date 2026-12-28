@@ -1,4 +1,5 @@
 import {
+  Award,
   BookOpen,
   CheckCircle2,
   Clock,
@@ -49,6 +50,7 @@ export default function ProfilePage({
   const totalStudents = stats?.students ?? 0
   const availableStudents = stats?.available ?? 0
   const filledStudents = stats?.filled ?? 0
+  const completedStudents = stats?.completed ?? 0
   const totalTutors = stats?.tutors ?? 0
   const totalSubmissions = stats?.submissions ?? 0
   const pendingSubmissions = stats?.pending ?? 0
@@ -134,6 +136,10 @@ export default function ProfilePage({
               </span>
               <span className="profile-metric-pill profile-metric-pill--muted">
                 {filledStudents} Sudah Terisi / Diproses
+              </span>
+              <span className="profile-metric-pill profile-metric-pill--completed">
+                <Award size={13} aria-hidden="true" />
+                {completedStudents} Selesai Les
               </span>
             </div>
           </div>

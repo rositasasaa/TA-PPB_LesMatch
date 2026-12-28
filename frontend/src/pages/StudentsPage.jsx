@@ -3,6 +3,7 @@ import {
   CalendarCheck2,
   CheckCircle2,
   GraduationCap,
+  History,
   Plus,
   Search,
   Users,
@@ -12,7 +13,9 @@ import { useMemo, useState } from 'react'
 import { useAppData } from '../context/appDataContext'
 import {
   GENDER_OPTIONS,
+  getStudentTutorName,
   isStudentAvailable,
+  isStudentCompleted,
   normalizeStudentStatus,
   uniqueSubjects,
 } from '../utils/helpers'
@@ -31,10 +34,16 @@ const INITIAL_FORM = {
   requestKhusus: '',
 }
 
-const STATUS_FILTERS = ['Semua', 'Tersedia', 'Sudah Terisi / Diproses']
+const STATUS_FILTERS = [
+  'Semua',
+  'Tersedia',
+  'Sudah Terisi / Diproses',
+  'Selesai Les',
+]
 
 export default function StudentsPage({ onOpenStudent }) {
-  const { students, loading, stats, addStudent } = useAppData()
+  const { students, tutors, submissions, loading, stats, addStudent } =
+    useAppData()
   const [search, setSearch] = useState('')
   const [subject, setSubject] = useState('Semua')
   const [statusFilter, setStatusFilter] = useState('Semua')
@@ -62,6 +71,7 @@ export default function StudentsPage({ onOpenStudent }) {
           student.status,
           student.preferensiGender,
           student.requestKhusus,
+          student.namaTentor,
         ].some((value) => String(value).toLowerCase().includes(query))
 
       const matchesSubject =
@@ -72,7 +82,8 @@ export default function StudentsPage({ onOpenStudent }) {
         statusFilter === 'Semua' ||
         (statusFilter === 'Tersedia' && status === 'Tersedia') ||
         (statusFilter === 'Sudah Terisi / Diproses' &&
-          (status === 'Sudah Terisi' || status === 'Sedang Diajukan'))
+          (status === 'Sudah Terisi' || status === 'Sedang Diajukan')) ||
+        (statusFilter === 'Selesai Les' && status === 'Selesai Les')
 
       return matchesQuery && matchesSubject && matchesStatus
     })
@@ -84,9 +95,21 @@ export default function StudentsPage({ onOpenStudent }) {
   )
 
   const filledList = useMemo(
-    () => filteredStudents.filter((student) => !isStudentAvailable(student)),
+    () =>
+      filteredStudents.filter(
+        (student) =>
+          !isStudentAvailable(student) && !isStudentCompleted(student),
+      ),
     [filteredStudents],
   )
+
+  const completedList = useMemo(
+    () => filteredStudents.filter((student) => isStudentCompleted(student)),
+    [filteredStudents],
+  )
+
+  const tutorNameFor = (student) =>
+    getStudentTutorName(student, tutors, submissions)
 
   const handleChange = (field) => (event) => {
     setForm((prev) => ({ ...prev, [field]: event.target.value }))
@@ -168,6 +191,10 @@ export default function StudentsPage({ onOpenStudent }) {
           <span className="stat-pill">
             <CheckCircle2 aria-hidden="true" size={16} />
             <strong>{stats.filled}</strong> sudah terisi / diproses
+          </span>
+          <span className="stat-pill">
+            <History aria-hidden="true" size={16} />
+            <strong>{stats.completed}</strong> selesai les
           </span>
           <span className="stat-pill">
             <BookOpen aria-hidden="true" size={16} />
@@ -275,6 +302,7 @@ export default function StudentsPage({ onOpenStudent }) {
                   <option value="Tersedia">Tersedia</option>
                   <option value="Sudah Terisi">Sudah Terisi</option>
                   <option value="Sedang Diajukan">Sedang Diajukan</option>
+                  <option value="Selesai Les">Selesai Les</option>
                 </select>
               </label>
 
@@ -448,6 +476,28 @@ export default function StudentsPage({ onOpenStudent }) {
                     <StudentCard
                       key={student.id}
                       student={student}
+                      onOpen={onOpenStudent}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {completedList.length > 0 && (
+              <div className="student-group student-group--completed">
+                <div className="student-group-head">
+                  <h3>
+                    <History size={18} aria-hidden="true" />
+                    Selesai Les
+                    <span className="group-count">{completedList.length}</span>
+                  </h3>
+                </div>
+                <div className="entity-grid">
+                  {completedList.map((student) => (
+                    <StudentCard
+                      key={student.id}
+                      student={student}
+                      tutorName={tutorNameFor(student)}
                       onOpen={onOpenStudent}
                     />
                   ))}

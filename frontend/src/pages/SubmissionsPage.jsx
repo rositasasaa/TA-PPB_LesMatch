@@ -19,9 +19,11 @@ import {
   checkScheduleConflict,
   formatDate,
   isSubmissionApproved,
+  isSubmissionCompleted,
   isSubmissionPending,
   isSubmissionRejected,
 } from '../utils/helpers'
+import CompleteStudentToggle from '../components/CompleteStudentToggle'
 import ConfirmDialog from '../components/ConfirmDialog'
 import EmptyState from '../components/EmptyState'
 import ScheduleConflictDialog from '../components/ScheduleConflictDialog'
@@ -31,6 +33,7 @@ const STATUS_FILTERS = [
   'Semua',
   'Menunggu Konfirmasi HRD',
   'Disetujui HRD',
+  'Selesai Les',
   'Ditolak',
 ]
 
@@ -49,6 +52,13 @@ const DIALOG_COPY = {
     message: (submission) =>
       `Pengajuan ${submission.namaSiswa} akan ditolak. Jika tidak ada pengajuan aktif lain, status siswa kembali menjadi "Tersedia" agar bisa diajukan ke tentor lain.`,
   },
+  complete: {
+    title: 'Tandai selesai les?',
+    confirmLabel: 'Ya, tandai selesai',
+    tone: 'primary',
+    message: () =>
+      'Tandai siswa ini sudah selesai les? Jadwal tentor akan otomatis dikosongkan dan siswa masuk ke riwayat tentor.',
+  },
   delete: {
     title: 'Hapus riwayat pengajuan?',
     confirmLabel: 'Hapus pengajuan',
@@ -64,6 +74,7 @@ const matchesStatusFilter = (submission, filter) => {
     return isSubmissionPending(submission)
   }
   if (filter === 'Disetujui HRD') return isSubmissionApproved(submission)
+  if (filter === 'Selesai Les') return isSubmissionCompleted(submission)
   if (filter === 'Ditolak') return isSubmissionRejected(submission)
   return true
 }
@@ -78,6 +89,7 @@ export default function SubmissionsPage({ onBrowseStudents }) {
     approveSubmission,
     rejectSubmission,
     deleteSubmission,
+    completeStudentLes,
   } = useAppData()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('Semua')
@@ -190,6 +202,14 @@ export default function SubmissionsPage({ onBrowseStudents }) {
       } else if (type === 'reject') {
         await rejectSubmission(submission)
         notify('Status pengajuan diperbarui')
+      } else if (type === 'complete') {
+        await completeStudentLes({
+          student: findStudent(submission),
+          submission,
+        })
+        notify(
+          `Siswa ${submission.namaSiswa} ditandai Selesai Les. Jadwal tentor telah dikosongkan.`,
+        )
       } else {
         await deleteSubmission(submission)
         notify('Pengajuan berhasil dihapus')
@@ -334,7 +354,11 @@ export default function SubmissionsPage({ onBrowseStudents }) {
           <div className="submission-list">
             {filteredSubmissions.map((submission) => {
               const pending = isSubmissionPending(submission)
+              const approved = isSubmissionApproved(submission)
               const busy = String(actionId) === String(submission.id)
+              const confirmingComplete =
+                confirmAction?.type === 'complete' &&
+                String(confirmAction.submission.id) === String(submission.id)
 
               return (
                 <article className="submission-card" key={submission.id}>
@@ -392,6 +416,16 @@ export default function SubmissionsPage({ onBrowseStudents }) {
                           Tolak Pengajuan
                         </button>
                       </>
+                    )}
+
+                    {approved && (
+                      <CompleteStudentToggle
+                        checked={confirmingComplete}
+                        busy={busy}
+                        onChange={(checked) => {
+                          if (checked) requestAction('complete', submission)
+                        }}
+                      />
                     )}
 
                     <button

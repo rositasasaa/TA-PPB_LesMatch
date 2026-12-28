@@ -2,10 +2,13 @@ import {
   AlertCircle,
   ArrowLeft,
   BookOpen,
+  CalendarCheck2,
   Check,
   CheckCircle2,
   ChevronRight,
+  Clock,
   GraduationCap,
+  History,
   Loader2,
   MapPin,
   Pencil,
@@ -19,7 +22,9 @@ import { useMemo, useState } from 'react'
 import { useAppData } from '../context/appDataContext'
 import {
   GENDER_OPTIONS,
+  formatDateOnly,
   getInitials,
+  getTutorHistory,
   getTutorWorkload,
   tutorMatchesSubject,
 } from '../utils/helpers'
@@ -80,6 +85,11 @@ export default function TutorDetailPage({
 
   const workload = useMemo(
     () => getTutorWorkload(tutor, students, submissions),
+    [students, submissions, tutor],
+  )
+
+  const history = useMemo(
+    () => getTutorHistory(tutor, students, submissions),
     [students, submissions, tutor],
   )
 
@@ -295,6 +305,10 @@ export default function TutorDetailPage({
             <span className="tag tag--load">
               <Users size={14} aria-hidden="true" />
               Memegang {workload.count} siswa aktif
+            </span>
+            <span className="tag tag--history">
+              <History size={14} aria-hidden="true" />
+              {history.length} riwayat siswa
             </span>
           </div>
         </div>
@@ -572,6 +586,67 @@ export default function TutorDetailPage({
               Belum ada siswa aktif. Beban mengajar akan bertambah otomatis
               setelah pengajuan tentor ini disetujui HRD.
             </p>
+          </div>
+        )}
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <span className="panel-icon panel-icon--history">
+            <History size={18} aria-hidden="true" />
+          </span>
+          <div>
+            <h2>Riwayat Siswa yang Diajar</h2>
+            <p>
+              Siswa yang sudah menyelesaikan les bersama tentor ini. Riwayat
+              tetap tersimpan meskipun jadwal aktif sudah dikosongkan.
+            </p>
+          </div>
+        </div>
+
+        {history.length > 0 ? (
+          <div className="history-list">
+            {history.map((item) => (
+              <button
+                key={item.id || item.nama}
+                type="button"
+                className="history-item"
+                onClick={() => item.id && onOpenStudent(item.id, tutor.id)}
+                aria-label={`Lihat detail riwayat ${item.nama}`}
+              >
+                <span className="load-avatar">{getInitials(item.nama)}</span>
+                <span className="history-copy">
+                  <span className="history-top">
+                    <strong>{item.nama}</strong>
+                    <span className="status status--completed">
+                      <span className="status-dot" aria-hidden="true" />
+                      Selesai Les
+                    </span>
+                  </span>
+                  <span className="history-meta">
+                    {item.kelas} · {item.mapel}
+                  </span>
+                  <span className="history-meta">
+                    <Clock size={13} aria-hidden="true" />
+                    Jadwal sebelumnya: {item.hari}
+                  </span>
+                  <span className="history-meta">
+                    <CalendarCheck2 size={13} aria-hidden="true" />
+                    Selesai{' '}
+                    {formatDateOnly(
+                      item.tanggalSelesai,
+                      'tanggal tidak tercatat',
+                    )}
+                  </span>
+                </span>
+                <ChevronRight size={17} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="load-empty">
+            <History size={22} aria-hidden="true" />
+            <p>Belum ada riwayat siswa yang selesai diajar</p>
           </div>
         )}
       </section>

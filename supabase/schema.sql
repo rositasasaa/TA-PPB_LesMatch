@@ -49,11 +49,32 @@ alter table public.tentor
 alter table public.tentor
   add column if not exists foto_url text not null default '';
 
+-- Completed lesson history. The tutor link and completion timestamp are kept
+-- on both the student and the application so a finished assignment never loses
+-- its teaching history even after the tutor's weekly slot is released.
+alter table public.siswa
+  add column if not exists tentor_id bigint references public.tentor (id) on delete set null;
+alter table public.siswa
+  add column if not exists tanggal_selesai timestamptz;
+alter table public.pengajuan
+  add column if not exists tentor_id bigint references public.tentor (id) on delete set null;
+alter table public.pengajuan
+  add column if not exists completed_at timestamptz;
+
 create index if not exists pengajuan_created_at_idx
   on public.pengajuan (created_at desc);
 
 create index if not exists pengajuan_status_idx
   on public.pengajuan (status);
+
+create index if not exists pengajuan_siswa_idx
+  on public.pengajuan (siswa_id);
+
+create index if not exists siswa_status_idx
+  on public.siswa (status);
+
+create index if not exists siswa_tentor_idx
+  on public.siswa (tentor_id);
 
 -- ---------------------------------------------------------------------------
 -- Row Level Security

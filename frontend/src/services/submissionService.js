@@ -1,6 +1,7 @@
 import { apiClient, expressClient, IS_SUPABASE } from '../config/api'
 import { SEED_SUBMISSIONS } from '../data/seed'
 import { normalizeSubmission } from './normalizers'
+import { patchWithColumnFallback } from './supabasePayload'
 
 const LOCAL_KEY = 'lesmatch_submissions'
 const DELETED_KEY = 'lesmatch_deleted_submissions'
@@ -94,24 +95,43 @@ const cacheSubmission = (submission) => {
 
 const toSupabasePayload = (payload) => {
   const numericId = Number(payload.siswaId)
+  const numericTutorId = Number(payload.tentorId ?? payload.tentor_id)
+  const completedAt =
+    payload.completedAt ??
+    payload.completed_at ??
+    payload.tanggalSelesai ??
+    payload.tanggal_selesai
+
   return {
     siswa_id: Number.isFinite(numericId) ? numericId : null,
     nama_siswa: payload.namaSiswa,
     mapel: payload.mapel,
     nama_tentor: payload.namaTentor,
+    tentor_id: Number.isFinite(numericTutorId) ? numericTutorId : null,
     catatan: payload.catatan || '',
     status: payload.status || 'Menunggu Konfirmasi HRD',
+    completed_at: completedAt ?? null,
   }
 }
 
-const toExpressPayload = (payload) => ({
-  siswaId: payload.siswaId,
-  namaSiswa: payload.namaSiswa,
-  mapel: payload.mapel,
-  namaTentor: payload.namaTentor,
-  catatan: payload.catatan || '',
-  status: payload.status || 'Menunggu Konfirmasi HRD',
-})
+const toExpressPayload = (payload) => {
+  const completedAt =
+    payload.completedAt ??
+    payload.completed_at ??
+    payload.tanggalSelesai ??
+    payload.tanggal_selesai
+
+  return {
+    siswaId: payload.siswaId,
+    namaSiswa: payload.namaSiswa,
+    mapel: payload.mapel,
+    namaTentor: payload.namaTentor,
+    tentorId: payload.tentorId ?? payload.tentor_id ?? null,
+    catatan: payload.catatan || '',
+    status: payload.status || 'Menunggu Konfirmasi HRD',
+    completedAt: completedAt ?? null,
+  }
+}
 
 const createLocalSubmission = (payload) =>
   normalizeSubmission({
@@ -120,9 +140,11 @@ const createLocalSubmission = (payload) =>
     nama_siswa: payload.namaSiswa,
     mapel: payload.mapel,
     nama_tentor: payload.namaTentor,
+    tentor_id: payload.tentorId ?? payload.tentor_id ?? null,
     catatan: payload.catatan || '',
     status: payload.status || 'Menunggu Konfirmasi HRD',
     created_at: new Date().toISOString(),
+    completed_at: payload.completedAt ?? payload.completed_at ?? null,
   })
 
 /**
@@ -211,17 +233,34 @@ const createSubmission = async (payload) => {
 const updateSubmission = async (id, payload) => {
   const isLocalOnly =
     String(id).startsWith('local-') || String(id).startsWith('seed-')
+  const completedAt =
+    payload.completedAt ??
+    payload.completed_at ??
+    payload.tanggalSelesai ??
+    payload.tanggal_selesai
+  const tentorId = payload.tentorId ?? payload.tentor_id
+  const supabasePayload = {
+    status: payload.status,
+  }
+  if (tentorId !== undefined) supabasePayload.tentor_id = tentorId
+  if (completedAt !== undefined) supabasePayload.completed_at = completedAt
 
   if (IS_SUPABASE && !isLocalOnly) {
     try {
-      const rows = await apiClient.patch(
+      const rows = await patchWithColumnFallback(
+        apiClient,
         `/pengajuan?id=eq.${encodeURIComponent(id)}`,
+        supabasePayload,
         { status: payload.status },
-        { headers: { Prefer: 'return=representation' } },
       )
       const row = Array.isArray(rows) ? rows[0] : rows
       if (row) {
-        const data = normalizeSubmission(row)
+        const data = normalizeSubmission({
+          ...row,
+          tentor_id: row.tentor_id ?? supabasePayload.tentor_id ?? null,
+          completed_at:
+            row.completed_at ?? supabasePayload.completed_at ?? null,
+        })
         cacheSubmission(data)
         return { data, source: 'supabase' }
       }
@@ -232,7 +271,14 @@ const updateSubmission = async (id, payload) => {
 
   if (!isLocalOnly) {
     try {
-      const row = await expressClient.patch(`/pengajuan/${id}`, payload)
+      const row = await expressClient.patch(
+        `/pengajuan/${id}`,
+        toExpressPayload({
+          ...payload,
+          tentorId,
+          completedAt,
+        }),
+      )
       if (row && typeof row === 'object' && !Array.isArray(row)) {
         const data = normalizeSubmission({ ...payload, ...row, id })
         cacheSubmission(data)

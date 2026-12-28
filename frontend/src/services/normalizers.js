@@ -24,7 +24,20 @@ export const normalizeStudent = (row = {}) => ({
     row.special_request ??
     row.specialRequest ??
     '',
-  namaTentor: row.nama_tentor ?? row.namaTentor ?? row.tutor ?? '',
+  namaTentor:
+    row.nama_tentor ??
+    row.namaTentor ??
+    row.tutor ??
+    row.tentor?.nama ??
+    '',
+  tentorId:
+    row.tentor_id ?? row.tentorId ?? row.tutor_id ?? row.tutorId ?? null,
+  tanggalSelesai:
+    row.tanggal_selesai ??
+    row.tanggalSelesai ??
+    row.completed_at ??
+    row.completedAt ??
+    null,
 })
 
 export const normalizeTutor = (row = {}) => ({
@@ -55,4 +68,12 @@ export const normalizeSubmission = (row = {}) => ({
   catatan: row.catatan ?? row.note ?? '',
   status: row.status ?? 'Menunggu Konfirmasi HRD',
   createdAt: row.created_at ?? row.createdAt ?? null,
+  tentorId:
+    row.tentor_id ?? row.tentorId ?? row.tutor_id ?? row.tutorId ?? null,
+  completedAt:
+    row.completed_at ??
+    row.completedAt ??
+    row.tanggal_selesai ??
+    row.tanggalSelesai ??
+    null,
 })

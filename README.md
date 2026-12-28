@@ -19,6 +19,7 @@ LesMatch menggantikan distribusi daftar siswa les yang biasanya tersebar di grup
   6. Profil / Tentang aplikasi
 - **CRUD penuh tanpa login/role terpisah**: tambah siswa/tentor, edit dan hapus dari halaman detail, serta hapus riwayat pengajuan.
 - **Alur persetujuan HRD**: setujui pengajuan → status siswa menjadi `Sudah Terisi`; tolak → status kembali `Tersedia` bila tidak ada pengajuan aktif lain.
+- **Selesai Les**: HRD dapat menandai siswa yang sudah selesai les dari halaman Pengajuan atau Detail Siswa. Status siswa menjadi `Selesai Les`, pengajuan aktif ditutup sehingga jadwal tentor otomatis kosong, dan siswa tetap tersimpan di riwayat tentor.
 - **Sinkronisasi real-time** state siswa, tentor, dan pengajuan melalui context React; beban mengajar dan jumlah siswa cocok dihitung ulang dengan `useMemo`.
 - **Preferensi gender tentor** (`Bebas`, `Perempuan`, `Laki-laki`) dan **request khusus siswa** pada form, kartu, dan halaman detail.
 - **Pencocokan tentor** mempertimbangkan mata pelajaran, ketersediaan siswa, dan preferensi gender.
@@ -152,7 +153,7 @@ Endpoint yang dipakai frontend:
 
 Semua request dilengkapi header `apikey` dan `Authorization: Bearer <publishable-key>` melalui interceptor Axios di `src/config/api.js`.
 
-`schema.sql` sudah menyertakan migrasi progresif untuk kolom baru (`siswa.preferensi_gender`, `siswa.request_khusus`, `tentor.gender`) serta policy RLS dan grant `select/insert/update/delete` untuk key anon. Jalankan ulang file tersebut di SQL Editor jika project Supabase dibuat sebelum pembaruan ini.
+`schema.sql` sudah menyertakan migrasi progresif untuk kolom baru (`siswa.preferensi_gender`, `siswa.request_khusus`, `siswa.tentor_id`, `siswa.tanggal_selesai`, `pengajuan.tentor_id`, `pengajuan.completed_at`, `tentor.gender`) serta policy RLS dan grant `select/insert/update/delete` untuk key anon. Jalankan ulang file tersebut di SQL Editor jika project Supabase dibuat sebelum pembaruan ini.
 
 ---
 
@@ -164,6 +165,7 @@ Semua request dilengkapi header `apikey` dan `Authorization: Bearer <publishable
 4. **Pengajuan ke HRD** — tentor meninjau lokasi/jadwal/request khusus, memilih tentor pengajar, mengisi catatan, dan mengirim pengajuan. Status siswa langsung berubah menjadi `Sedang Diajukan`.
 5. **Tindak lanjut HRD** — di halaman Pengajuan, HRD dapat menyetujui (status siswa `Sudah Terisi`, beban tentor bertambah), menolak (status siswa kembali `Tersedia` bila tidak ada pengajuan aktif lain), atau menghapus riwayat pengajuan.
 6. **Pemantauan beban** — detail tentor menampilkan daftar siswa aktif dan jumlahnya berdasarkan pengajuan yang disetujui.
+7. **Selesai les & riwayat** — HRD mencentang **Tandai Selesai Les** pada pengajuan yang disetujui atau detail siswa. Siswa berpindah ke filter `Selesai Les`, jadwal tentor dibebaskan, dan detail tentor menampilkan **Riwayat Siswa yang Diajar** beserta jadwal serta tanggal selesainya.
 
 ---
 
@@ -197,7 +199,7 @@ Semua request dilengkapi header `apikey` dan `Authorization: Bearer <publishable
 - **Kolom opsional** (`preferensi_gender`, `request_khusus`, `gender`) dikirim dengan fallback otomatis: jika project Supabase belum dimigrasi, service akan mencoba ulang payload lama agar CRUD tetap berjalan dan menyimpan nilai baru di cache lokal.
 - **Offline**: service worker menggunakan `NetworkFirst` untuk request Supabase. Jika perangkat offline dan cache tersedia, daftar tetap tampil; jika cache belum ada, aplikasi memakai seed lokal.
 - **Fallback lokal** untuk siswa, tentor, dan pengajuan menggabungkan data remote dengan cache perangkat. Persetujuan, penolakan, dan penghapusan yang dilakukan saat offline tetap terlihat setelah reload.
-- Endpoint Express mendukung `GET/POST/PATCH/DELETE` untuk siswa, tentor, dan pengajuan sebagai fallback Module 1.
+- Endpoint Express mendukung `GET/POST/PATCH/DELETE` untuk siswa, tentor, dan pengajuan sebagai fallback Module 1, termasuk `PATCH/PUT /api/siswa/:id/selesai` dan `PATCH/PUT /api/pengajuan/:id/selesai` untuk menutup penugasan sekaligus. `GET /api/tentor/:id` mengembalikan `siswa_aktif` dan `riwayat_siswa`.
 - Backend Express tetap dipertahankan sebagai fallback dan bukti struktur Module 1.
 
 ---

@@ -80,23 +80,87 @@ const mergeWithLocal = (remoteRows) => {
   return [...uniqueLocal, ...mergedRemote]
 }
 
+const normalizeStudentStatusValue = (status) => {
+  const text = String(status || '').trim()
+  const lower = text.toLowerCase()
+  if (
+    ['selesai', 'selesai les', 'sudah selesai', 'completed', 'done'].includes(
+      lower,
+    )
+  ) {
+    return 'selesai'
+  }
+  return text || 'Tersedia'
+}
+
 const toBasePayload = (payload) => ({
   nama: String(payload.nama || '').trim(),
   kelas: payload.kelas?.trim() || '-',
   mapel: String(payload.mapel || '').trim(),
   hari: payload.hari?.trim() || '-',
   alamat: payload.alamat?.trim() || '-',
-  status: payload.status?.trim() || 'Tersedia',
+  status: normalizeStudentStatusValue(payload.status),
 })
+
+/**
+ * Keep the historic tutor assignment and completion date when a student is
+ * updated. Both camelCase (Express) and snake_case (Supabase) inputs are
+ * accepted so the same payload works across the layered data sources.
+ */
+const toAssignmentFields = (payload = {}) => {
+  const fields = {}
+  const tentorId = payload.tentorId ?? payload.tentor_id
+  const tanggalSelesai =
+    payload.tanggalSelesai ??
+    payload.tanggal_selesai ??
+    payload.completedAt ??
+    payload.completed_at
+
+  if (tentorId !== undefined) {
+    fields.tentorId = tentorId === '' ? null : tentorId
+  }
+  if (tanggalSelesai !== undefined) {
+    fields.tanggalSelesai = tanggalSelesai
+  }
+
+  return fields
+}
+
+const toSupabaseAssignmentPayload = (payload = {}) => {
+  const { tentorId, tanggalSelesai } = toAssignmentFields(payload)
+  const data = {}
+  if (tentorId !== undefined) data.tentor_id = tentorId
+  if (tanggalSelesai !== undefined) data.tanggal_selesai = tanggalSelesai
+  return data
+}
+
+const withAssignmentFields = (row, payload) => {
+  const { tentorId, tanggalSelesai } = toAssignmentFields(payload)
+  const data = { ...row }
+
+  if (tentorId !== undefined && (data.tentor_id === undefined || data.tentor_id === null)) {
+    data.tentor_id = tentorId
+  }
+  if (
+    tanggalSelesai !== undefined &&
+    (data.tanggal_selesai === undefined || data.tanggal_selesai === null)
+  ) {
+    data.tanggal_selesai = tanggalSelesai
+  }
+
+  return data
+}
 
 const toSupabasePayload = (payload) => ({
   ...toBasePayload(payload),
+  ...toSupabaseAssignmentPayload(payload),
   preferensi_gender: normalizeGender(payload.preferensiGender),
   request_khusus: String(payload.requestKhusus || '').trim(),
 })
 
 const toExpressPayload = (payload) => ({
   ...toBasePayload(payload),
+  ...toAssignmentFields(payload),
   preferensiGender: normalizeGender(payload.preferensiGender),
   requestKhusus: String(payload.requestKhusus || '').trim(),
 })
@@ -166,7 +230,7 @@ const createStudent = async (payload) => {
         throw new Error('Supabase tidak mengembalikan data siswa.')
       }
       const data = normalizeStudent({
-        ...row,
+        ...withAssignmentFields(row, payload),
         preferensi_gender: fullPayload.preferensi_gender,
         request_khusus: fullPayload.request_khusus,
       })
@@ -213,7 +277,7 @@ const updateStudent = async (id, payload) => {
       const row = Array.isArray(rows) ? rows[0] : rows
       if (row) {
         const data = normalizeStudent({
-          ...row,
+          ...withAssignmentFields(row, payload),
           preferensi_gender: fullPayload.preferensi_gender,
           request_khusus: fullPayload.request_khusus,
         })
@@ -248,6 +312,93 @@ const updateStudent = async (id, payload) => {
     ...existing,
     id,
     ...toExpressPayload(payload),
+  })
+  cacheStudent(updated)
+  return { data: updated, source: 'local' }
+}
+
+/**
+ * Mark a student as "Selesai Les" while keeping the tutor assignment and the
+ * completion timestamp. The Express fallback also closes the active
+ * application atomically; with Supabase the context closes the application
+ * right after this call.
+ */
+const completeStudent = async (id, payload = {}) => {
+  const timestamp =
+    payload.tanggalSelesai ??
+    payload.tanggal_selesai ??
+    payload.completedAt ??
+    payload.completed_at ??
+    new Date().toISOString()
+  const completionPayload = {
+    ...payload,
+    status: 'selesai',
+    tanggalSelesai: timestamp,
+  }
+  const isLocalOnly = String(id).startsWith('local-')
+
+  if (IS_SUPABASE && !isLocalOnly) {
+    try {
+      const fullPayload = toSupabasePayload(completionPayload)
+      const rows = await patchWithColumnFallback(
+        apiClient,
+        `/siswa?id=eq.${encodeURIComponent(id)}`,
+        fullPayload,
+        { ...toBasePayload(completionPayload), status: 'selesai' },
+      )
+      const row = Array.isArray(rows) ? rows[0] : rows
+      if (row) {
+        const data = normalizeStudent({
+          ...withAssignmentFields(row, completionPayload),
+          status: 'selesai',
+          preferensi_gender: fullPayload.preferensi_gender,
+          request_khusus: fullPayload.request_khusus,
+        })
+        cacheStudent(data)
+        return { data, source: 'supabase' }
+      }
+    } catch (error) {
+      console.info(
+        '[LesMatch] Gagal menandai siswa selesai di Supabase:',
+        error?.message,
+      )
+    }
+  }
+
+  if (!isLocalOnly) {
+    try {
+      const response = await expressClient.patch(
+        `/siswa/${id}/selesai`,
+        toExpressPayload(completionPayload),
+      )
+      const row = response?.siswa ?? response
+      if (row && typeof row === 'object' && !Array.isArray(row)) {
+        const data = normalizeStudent({
+          ...withAssignmentFields(row, completionPayload),
+          id,
+          status: 'selesai',
+        })
+        cacheStudent(data)
+        return {
+          data,
+          source: 'express',
+          pengajuan: response?.pengajuan ?? null,
+        }
+      }
+    } catch {
+      // Continue with the local cache.
+    }
+  }
+
+  const existing = readLocal().find(
+    (item) => String(item.id) === String(id),
+  )
+  const updated = normalizeStudent({
+    ...existing,
+    ...toExpressPayload(completionPayload),
+    id,
+    status: 'selesai',
+    tanggalSelesai: timestamp,
   })
   cacheStudent(updated)
   return { data: updated, source: 'local' }
@@ -289,5 +440,6 @@ export default {
   fetchStudents,
   createStudent,
   updateStudent,
+  completeStudent,
   deleteStudent,
 }
